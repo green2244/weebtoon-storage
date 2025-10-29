@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>나의 웹툰 보관함</title>
+<style>
+body { font-family: Arial; margin:0; padding:0; background:#f5f5f5; overflow-x:hidden; position:relative;}
+header { display:flex; align-items:center; justify-content:space-between; padding:10px 20px; background:#333; color:#fff; }
+header .left { display:flex; align-items:center; gap:10px; }
+header .logo { background:#555; width:50px; height:50px; display:flex; justify-content:center; align-items:center; font-size:24px; border-radius:5px; cursor:pointer; }
+header h1 { margin:0; font-size:28px; }
+header small { display:block; font-size:12px; font-weight:100; margin-top:3px; }
+header .right { display:flex; align-items:center; gap:10px; }
+header .memo-count { font-size:12px; font-weight:100; }
+#searchBar { padding:5px 10px; font-size:14px; }
+main { padding:20px; position:relative;}
+#addButton { font-size:24px; padding:5px 15px; cursor:pointer; }
+.overlay { position:fixed; display:none; top:0; left:0; width:100%; height:100%; background: rgba(0,0,0,0.3); z-index:500; }
+.popup-input { position:fixed; top:35%; left:50%; transform:translate(-50%,-35%); border-radius:10px; padding:20px; z-index:1000; background:white; color:black; width:400px; font-size:18px; display:none; box-sizing:border-box; }
+.popup-input input, .popup-input select { width:100%; padding:8px; margin:10px 0; font-size:16px; box-sizing:border-box; }
+.popup-input button { font-size:16px; padding:5px 10px; cursor:pointer; margin-top:5px; }
+.popup-detail { background:#cce6ff; color:#333; width:500px; font-size:18px; letter-spacing:1px; display:none; border-radius:10px; position:fixed; top:30%; left:50%; transform:translate(-50%,-30%); padding:20px; z-index:1000; }
+.popup-detail header { display:flex; justify-content:space-between; align-items:center; margin-bottom:15px; }
+.popup-detail h2 { margin:0; font-size:24px; }
+.popup-detail .edit-btn { cursor:pointer; font-size:24px; margin-left:5px; }
+.popup-detail button.close-detail, .popup-detail button.delete-detail, .popup-detail .star-btn { background-color:#7fa8e0; color:white; border:none; border-radius:5px; font-size:16px; padding:5px 8px; cursor:pointer; margin-top:10px; margin-left:5px;}
+.memo-container { display:flex; gap:10px; flex-wrap:wrap; }
+.memo { background:#dcdcdc; color:white; border-radius:5px; padding:10px; cursor:pointer; width:180px; font-weight:bold; text-align:left; display:flex; justify-content:space-between; align-items:center; flex-direction:row; position:relative; }
+.memo .title { flex:1; }
+.memo .star { margin-left:5px; color: gold; cursor:pointer; }
+#searchResultInfo { margin:5px 0; font-size:14px; font-weight:bold; }
+canvas { position:fixed; top:0; left:0; pointer-events:none; z-index:999; }
+</style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+<header>
+  <div class="left">
+    <button id="addButton">➕</button>
+    <div class="logo" id="logoBtn">👻</div>
+    <div>
+      <h1>나의 웹툰 보관함</h1>
+      <small>웹툰 제목, 작가, 요일을 입력해주세요</small>
+    </div>
+  </div>
+  <div class="right">
+    <input type="text" id="searchBar" placeholder="제목/작가 검색">
+    <div class="memo-count" id="memoCount">0개</div>
+  </div>
+</header>
+<main>
+  <div id="searchResultInfo"></div>
+  <div class="memo-container" id="memoContainer"></div>
+</main>
+<div class="overlay" id="overlay"></div>
+
+<div class="popup-input" id="popupInput">
+  <button id="closeInputPopup">닫기</button>
+  <div id="step1">
+    <label>웹툰 제목:</label>
+    <input type="text" id="webtoonTitle">
+    <button id="nextStep1">➡️</button>
+  </div>
+  <div id="step2" style="display:none">
+    <label>작가:</label>
+    <input type="text" id="webtoonAuthor">
+    <label>요일:</label>
+    <select id="webtoonDay">
+      <option value="월요일">월요일</option>
+      <option value="화요일">화요일</option>
+      <option value="수요일">수요일</option>
+      <option value="목요일">목요일</option>
+      <option value="금요일">금요일</option>
+      <option value="토요일">토요일</option>
+      <option value="일요일">일요일</option>
+    </select>
+    <button id="nextStep2">➡️</button>
+  </div>
+  <div id="step3" style="display:none">
+    <label>회차:</label>
+    <input type="number" id="episodeInput">
+    <button id="saveMemoBtn">저장</button>
+  </div>
+</div>
+
+<div class="popup-detail" id="popupDetail">
+  <header>
+    <h2>작품 정보</h2>
+    <span class="edit-btn" id="editBtn">✏️</span>
+  </header>
+  <div id="detailContent"></div>
+  <span class="star-btn" id="starBtn">⭐</span>
+  <button class="delete-detail" id="deleteDetail">❌ 삭제</button>
+  <button class="close-detail" id="closeDetail">닫기</button>
+</div>
+
+<script>
+let memos = JSON.parse(localStorage.getItem('memos')||'[]');
+const memoContainer = document.getElementById('memoContainer');
+const memoCount = document.getElementById('memoCount');
+const overlay = document.getElementById('overlay');
+const popupInput = document.getElementById('popupInput');
+const popupDetail = document.getElementById('popupDetail');
+const searchBar = document.getElementById('searchBar');
+const searchResultInfo = document.getElementById('searchResultInfo');
+let editingIndex = null;
+const daysOrder = ["월요일","화요일","수요일","목요일","금요일","토요일","일요일"];
+function getTodayDay(){ return daysOrder[new Date().getDay()===0?6:new Date().getDay()-1]; }
+function saveLocal(){ localStorage.setItem('memos', JSON.stringify(memos)); }
+
+function renderMemos(filteredMemos=null){
+  const list = filteredMemos || memos;
+  memoContainer.innerHTML='';
+  const today = getTodayDay();
+  const sortedList = list.slice().sort((a,b)=>{
+    const aIndex = (daysOrder.indexOf(a.day)-daysOrder.indexOf(today)+7)%7;
+    const bIndex = (daysOrder.indexOf(b.day)-daysOrder.indexOf(today)+7)%7;
+    if(aIndex!==bIndex) return aIndex-bIndex;
+    return a.title.localeCompare(b.title);
+  });
+  sortedList.forEach((memo)=>{
+    const div=document.createElement('div');
+    div.className='memo';
+    div.dataset.index=memos.indexOf(memo);
+    div.innerHTML=`<span class="title">${memo.title}</span>${memo.star?'<span class="star">⭐</span>':''}`;
+    div.onclick=()=> openDetail(memos.indexOf(memo));
+    memoContainer.appendChild(div);
+  });
+  memoCount.textContent=memos.length+'개';
+}
+
+// 플러스 버튼
+document.getElementById('addButton').onclick = ()=>{
+  popupInput.style.display='block';
+  overlay.style.display='block';
+  editingIndex=null;
+  document.getElementById('webtoonTitle').value='';
+  document.getElementById('webtoonAuthor').value='';
+  document.getElementById('webtoonDay').value='월요일';
+  document.getElementById('episodeInput').value='';
+  document.getElementById('step1').style.display='block';
+  document.getElementById('step2').style.display='none';
+  document.getElementById('step3').style.display='none';
+};
+
+// 단계별 이동
+document.getElementById('nextStep1').onclick = ()=>{
+  if(!document.getElementById('webtoonTitle').value.trim()){ alert('제목 입력'); return; }
+  document.getElementById('step1').style.display='none';
+  document.getElementById('step2').style.display='block';
+};
+document.getElementById('nextStep2').onclick = ()=>{
+  if(!document.getElementById('webtoonAuthor').value.trim()){ alert('작가 입력'); return; }
+  document.getElementById('step2').style.display='none';
+  document.getElementById('step3').style.display='block';
+};
+
+// 저장
+document.getElementById('saveMemoBtn').onclick = ()=>{
+  const title=document.getElementById('webtoonTitle').value.trim();
+  const author=document.getElementById('webtoonAuthor').value.trim();
+  const day=document.getElementById('webtoonDay').value;
+  const episode=parseInt(document.getElementById('episodeInput').value)||0;
+  if(editingIndex===null){
+    memos.push({title, author, day, episode, star:false});
+  } else {
+    memos[editingIndex]={...memos[editingIndex], title, author, day, episode};
+  }
+  saveLocal(); renderMemos();
+  popupInput.style.display='none'; overlay.style.display='none';
+};
+
+// 닫기
+document.getElementById('closeInputPopup').onclick = ()=>{
+  popupInput.style.display='none';
+  overlay.style.display='none';
+};
+
+// 상세 팝업
+function openDetail(index){
+  editingIndex=index;
+  const memo=memos[index];
+  popupDetail.style.display='block';
+  overlay.style.display='block';
+  document.getElementById('detailContent').innerHTML=`<p>작가: ${memo.author}</p><p>요일: ${memo.day}</p><p>회차: ${memo.episode}</p>`;
+}
+document.getElementById('closeDetail').onclick = ()=>{popupDetail.style.display='none'; overlay.style.display='none';}
+document.getElementById('deleteDetail').onclick = ()=>{
+  memos.splice(editingIndex,1);
+  saveLocal(); renderMemos(); popupDetail.style.display='none'; overlay.style.display='none';
+};
+document.getElementById('starBtn').onclick = ()=>{
+  memos[editingIndex].star=!memos[editingIndex].star;
+  saveLocal(); renderMemos();
+};
+
+// 검색
+searchBar.addEventListener('input', ()=>{
+  const query = searchBar.value.trim();
+  if(!query){ searchResultInfo.textContent=''; renderMemos(); return; }
+  const result = memos.filter(m=>m.title.includes(query)||m.author.includes(query));
+  if(result.length===0){ searchResultInfo.textContent='검색결과가 없습니다'; }
+  else{ searchResultInfo.textContent=`검색 결과가 ${result.length}개 있습니다`; }
+  renderMemos(result);
+});
+
+// 폭죽
+document.getElementById('logoBtn').onclick = ()=>{
+  const canvas=document.getElementById('canvas'); 
+  const ctx=canvas.getContext('2d'); 
+  canvas.width=window.innerWidth; 
+  canvas.height=window.innerHeight;
+  let particles=[];
+  for(let i=0;i<100;i++){ 
+    particles.push({
+      x:canvas.width/2, 
+      y:canvas.height/2, 
+      vx:(Math.random()-0.5)*8, 
+      vy:(Math.random()-0.5)*8, 
+      alpha:1
+    }); 
+  }
+  const interval = setInterval(()=>{
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    particles.forEach(p=>{
+      p.x+=p.vx; 
+      p.y+=p.vy; 
+      p.alpha-=0.02; 
+      ctx.fillStyle=`rgba(255,0,150,${p.alpha})`; 
+      ctx.beginPath(); 
+      ctx.arc(p.x,p.y,3,0,2*Math.PI); 
+      ctx.fill(); 
+    });
+    particles = particles.filter(p=>p.alpha>0);
+  },30);
+
+  setTimeout(()=>{
+    clearInterval(interval);
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+  },2000);
+};
+
+renderMemos();
+</script>
+</body>
+</html>
